@@ -99,6 +99,11 @@ def _call_vision_api_with_retry(image_path: Path, system_instruction: str, image
         if completion.choices[0].message.refusal:
             raise ValueError(f"OpenAI Model Refused: {completion.choices[0].message.refusal}")
             
+        # Log token usage
+        if hasattr(completion, 'usage') and completion.usage:
+            from src.usage_tracker import tracker
+            tracker.add_stage_a(completion.usage.prompt_tokens, completion.usage.completion_tokens)
+            
         parsed_obj = completion.choices[0].message.parsed
         if not parsed_obj:
             raise ValueError("Failed to parse structured output from OpenAI completion")
@@ -147,6 +152,8 @@ def process_image_grounding(image_path: Path, claim_object: str, image_id: str) 
     # Check cache
     if cache_file.exists():
         logger.info(f"Cache hit for image {image_id} (hash: {sha256_hash}, model: {config.MODEL_NAME})")
+        from src.usage_tracker import tracker
+        tracker.add_cached_hit()
         try:
             with open(cache_file, "r", encoding="utf-8") as f:
                 cached_data = f.read()

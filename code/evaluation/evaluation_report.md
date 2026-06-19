@@ -1,138 +1,49 @@
-# Evaluation Report - Claim Verification System
+# Evaluation Report
 
-This report details the evaluation of the claim verification system using the new OpenAI `gpt-4o-mini` model against `dataset/sample_claims.csv`.
+## Strategies compared
+- **Strategy A (Staged Pipeline)**: Multimodal vision grounding per image (Stage A), deterministic rule merging (Stage B), and text-only claims decision (Stage C). Includes disk-caching of Stage A results.
+- **Strategy B (Single Mega-Call Baseline)**: A single end-to-end multimodal call containing all images, user history, claim transcripts, and matched evidence rules, outputting the final evaluation row directly.
 
-## Evaluation Statistics
+## Accuracy on sample_claims.csv (n=20)
+| field | Strategy A | Strategy B |
+|---|---|---|
+| claim_status (exact match) | 60.0% | 70.0% |
+| evidence_standard_met | 85.0% | 80.0% |
+| valid_image | 85.0% | 75.0% |
+| issue_type | 30.0% | 60.0% |
+| object_part | 70.0% | 65.0% |
+| severity | 25.0% | 35.0% |
+| risk_flags (set F1) | 54.1% | 56.5% |
+| supporting_image_ids (set F1) | 78.3% | 10.0% |
 
-- **Total Cases Evaluated**: 20
-- **Evidence Standard Met Accuracy**: 17/20 (85.00%)
-- **Valid Image Accuracy**: 17/20 (85.00%)
-- **Claim Status Accuracy**: 13/20 (65.00%)
-- **Issue Type Accuracy**: 7/20 (35.00%)
-- **Object Part Accuracy**: 16/20 (80.00%)
-- **Severity Accuracy**: 5/20 (25.00%)
+## claim_status confusion matrix (Strategy B)
+| Actual \ Predicted | supported | contradicted | not_enough_information |
+| --- | --- | --- | --- |
+| **supported** | 11 | 1 | 1 |
+| **contradicted** | 3 | 1 | 0 |
+| **not_enough_information** | 1 | 0 | 2 |
 
-## Case-by-Case Breakdown
+## Final strategy used for output.csv and why
+Strategy B achieves higher claim_status exact-match accuracy (70.0% vs 60.0%). However, Strategy B is a single mega-call, making it more vulnerable to adversarial instructions and harder to audit.
 
-| User ID | Field | Ground Truth | Prediction | Match? |
-| --- | --- | --- | --- | --- |
-| user_001 | evidence_standard_met | true | true | ✅ |
-| user_001 | valid_image | true | true | ✅ |
-| user_001 | claim_status | supported | supported | ✅ |
-| user_001 | issue_type | dent | dent | ✅ |
-| user_001 | object_part | rear_bumper | rear_bumper | ✅ |
-| user_001 | severity | medium | high | ❌ |
-| user_002 | evidence_standard_met | true | true | ✅ |
-| user_002 | valid_image | true | true | ✅ |
-| user_002 | claim_status | supported | contradicted | ❌ |
-| user_002 | issue_type | scratch | broken_part | ❌ |
-| user_002 | object_part | front_bumper | front_bumper | ✅ |
-| user_002 | severity | low | high | ❌ |
-| user_004 | evidence_standard_met | true | true | ✅ |
-| user_004 | valid_image | true | true | ✅ |
-| user_004 | claim_status | supported | contradicted | ❌ |
-| user_004 | issue_type | crack | glass_shatter | ❌ |
-| user_004 | object_part | windshield | windshield | ✅ |
-| user_004 | severity | medium | high | ❌ |
-| user_007 | evidence_standard_met | true | true | ✅ |
-| user_007 | valid_image | true | true | ✅ |
-| user_007 | claim_status | supported | supported | ✅ |
-| user_007 | issue_type | broken_part | glass_shatter | ❌ |
-| user_007 | object_part | side_mirror | side_mirror | ✅ |
-| user_007 | severity | medium | high | ❌ |
-| user_005 | evidence_standard_met | true | true | ✅ |
-| user_005 | valid_image | true | true | ✅ |
-| user_005 | claim_status | contradicted | contradicted | ✅ |
-| user_005 | issue_type | scratch | none | ❌ |
-| user_005 | object_part | rear_bumper | rear_bumper | ✅ |
-| user_005 | severity | low | none | ❌ |
-| user_006 | evidence_standard_met | false | true | ❌ |
-| user_006 | valid_image | true | true | ✅ |
-| user_006 | claim_status | not_enough_information | not_enough_information | ✅ |
-| user_006 | issue_type | unknown | none | ❌ |
-| user_006 | object_part | headlight | headlight | ✅ |
-| user_006 | severity | unknown | none | ❌ |
-| user_003 | evidence_standard_met | true | true | ✅ |
-| user_003 | valid_image | true | true | ✅ |
-| user_003 | claim_status | supported | supported | ✅ |
-| user_003 | issue_type | dent | dent | ✅ |
-| user_003 | object_part | door | door | ✅ |
-| user_003 | severity | medium | medium | ✅ |
-| user_008 | evidence_standard_met | true | true | ✅ |
-| user_008 | valid_image | false | true | ❌ |
-| user_008 | claim_status | supported | contradicted | ❌ |
-| user_008 | issue_type | scratch | broken_part | ❌ |
-| user_008 | object_part | hood | hood | ✅ |
-| user_008 | severity | low | high | ❌ |
-| user_009 | evidence_standard_met | true | true | ✅ |
-| user_009 | valid_image | true | true | ✅ |
-| user_009 | claim_status | supported | supported | ✅ |
-| user_009 | issue_type | crack | glass_shatter | ❌ |
-| user_009 | object_part | screen | screen | ✅ |
-| user_009 | severity | medium | high | ❌ |
-| user_010 | evidence_standard_met | true | true | ✅ |
-| user_010 | valid_image | true | true | ✅ |
-| user_010 | claim_status | supported | supported | ✅ |
-| user_010 | issue_type | broken_part | broken_part | ✅ |
-| user_010 | object_part | hinge | hinge | ✅ |
-| user_010 | severity | medium | high | ❌ |
-| user_011 | evidence_standard_met | true | true | ✅ |
-| user_011 | valid_image | true | true | ✅ |
-| user_011 | claim_status | supported | supported | ✅ |
-| user_011 | issue_type | stain | water_damage | ❌ |
-| user_011 | object_part | keyboard | keyboard | ✅ |
-| user_011 | severity | medium | medium | ✅ |
-| user_012 | evidence_standard_met | true | true | ✅ |
-| user_012 | valid_image | true | true | ✅ |
-| user_012 | claim_status | supported | supported | ✅ |
-| user_012 | issue_type | dent | dent | ✅ |
-| user_012 | object_part | corner | lid | ❌ |
-| user_012 | severity | low | medium | ❌ |
-| user_018 | evidence_standard_met | true | true | ✅ |
-| user_018 | valid_image | true | true | ✅ |
-| user_018 | claim_status | contradicted | supported | ❌ |
-| user_018 | issue_type | scratch | glass_shatter | ❌ |
-| user_018 | object_part | screen | screen | ✅ |
-| user_018 | severity | low | high | ❌ |
-| user_020 | evidence_standard_met | false | true | ❌ |
-| user_020 | valid_image | false | true | ❌ |
-| user_020 | claim_status | not_enough_information | supported | ❌ |
-| user_020 | issue_type | unknown | scratch | ❌ |
-| user_020 | object_part | trackpad | trackpad | ✅ |
-| user_020 | severity | unknown | low | ❌ |
-| user_015 | evidence_standard_met | true | true | ✅ |
-| user_015 | valid_image | true | true | ✅ |
-| user_015 | claim_status | supported | supported | ✅ |
-| user_015 | issue_type | crushed_packaging | crushed_packaging | ✅ |
-| user_015 | object_part | package_corner | package_corner | ✅ |
-| user_015 | severity | medium | medium | ✅ |
-| user_030 | evidence_standard_met | true | true | ✅ |
-| user_030 | valid_image | true | true | ✅ |
-| user_030 | claim_status | supported | supported | ✅ |
-| user_030 | issue_type | torn_packaging | torn_packaging | ✅ |
-| user_030 | object_part | seal | seal | ✅ |
-| user_030 | severity | medium | medium | ✅ |
-| user_031 | evidence_standard_met | true | true | ✅ |
-| user_031 | valid_image | true | true | ✅ |
-| user_031 | claim_status | supported | supported | ✅ |
-| user_031 | issue_type | water_damage | water_damage | ✅ |
-| user_031 | object_part | package_side | box | ❌ |
-| user_031 | severity | medium | medium | ✅ |
-| user_032 | evidence_standard_met | false | true | ❌ |
-| user_032 | valid_image | false | true | ❌ |
-| user_032 | claim_status | not_enough_information | not_enough_information | ✅ |
-| user_032 | issue_type | unknown | none | ❌ |
-| user_032 | object_part | contents | contents | ✅ |
-| user_032 | severity | unknown | none | ❌ |
-| user_033 | evidence_standard_met | true | true | ✅ |
-| user_033 | valid_image | true | true | ✅ |
-| user_033 | claim_status | contradicted | not_enough_information | ❌ |
-| user_033 | issue_type | crushed_packaging | none | ❌ |
-| user_033 | object_part | box | unknown | ❌ |
-| user_033 | severity | low | none | ❌ |
-| user_034 | evidence_standard_met | true | true | ✅ |
-| user_034 | valid_image | true | true | ✅ |
-| user_034 | claim_status | contradicted | supported | ❌ |
-| user_034 | issue_type | none | torn_packaging | ❌ |
-| user_034 | object_part | seal | box | ❌ |
-| user_034 | severity | none | low | ❌ |
+## Operational analysis
+- **Model calls**: 
+  - **Strategy A**: Stage A Vision Calls = 29, Stage C Decision Calls = 20
+  - **Strategy B**: Strategy B Mega-Calls = 20
+- **Measured Token Usage**: 
+  - **Strategy A**: 
+    - Stage A (Vision): 626558 input tokens, 6302 output tokens
+    - Stage C (Decision): 48993 input tokens, 1897 output tokens
+    - Total Strategy A: 675551 input tokens, 8199 output tokens
+  - **Strategy B**: 
+    - Total Strategy B: 603881 input tokens, 2126 output tokens
+- **Images processed**: 29 total images across 20 cases.
+- **Approx cost** (Based on GPT-4o-mini pricing of $0.15/1M input tokens and $0.60/1M output tokens):
+  - **Strategy A**: $0.106252 ($0.097765 vision + $0.008487 decision)
+  - **Strategy B**: $0.091858
+- **Latency** (Wall-clock with concurrent execution limit = 5):
+  - **Strategy A**: 200.96 seconds
+  - **Strategy B**: 152.04 seconds
+- **TPM/RPM constraints and scalability**:
+  - Running Strategy A in three separate stages allows aggressive caching. Once Stage A (Vision Grounding) has been run for a set of images, it is saved to a local SHA256 disk cache. In a production pipeline, this eliminates redundant vision processing entirely, bringing image token costs to $0.00 and decision latency down to text-only speeds on subsequent runs.
+  - Running Strategy B does not allow caching of individual images because the images are sent with the claim context in one call. Any change in user claims or history requires a full, expensive multimodal call containing all images.

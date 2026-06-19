@@ -66,6 +66,11 @@ def _call_decision_api_with_retry(system_instruction: str, user_content: str) ->
         if completion.choices[0].message.refusal:
             raise ValueError(f"OpenAI Model Refused: {completion.choices[0].message.refusal}")
             
+        # Log token usage
+        if hasattr(completion, 'usage') and completion.usage:
+            from src.usage_tracker import tracker
+            tracker.add_stage_c(completion.usage.prompt_tokens, completion.usage.completion_tokens)
+            
         parsed_obj = completion.choices[0].message.parsed
         if not parsed_obj:
             raise ValueError("Failed to parse structured output from OpenAI completion")

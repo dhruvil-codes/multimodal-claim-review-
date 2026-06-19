@@ -237,3 +237,30 @@ class EvidenceRequirement(BaseModel):
     minimum_image_evidence: str
 
 
+class StrategyBResult(BaseModel):
+    evidence_standard_met: bool
+    evidence_standard_met_reason: str
+    risk_flags: list[str] = Field(default_factory=list)
+    issue_type: str = "unknown"
+    object_part: str = "unknown"
+    claim_status: str = "not_enough_information"
+    claim_status_justification: str = ""
+    supporting_image_ids: list[str] = Field(default_factory=list)
+    valid_image: bool
+    severity: str = "unknown"
+
+    @model_validator(mode="before")
+    @classmethod
+    def snap_strategy_b_fields(cls, values: Any) -> Any:
+        if isinstance(values, dict):
+            if "claim_status" in values:
+                values["claim_status"] = snap_claim_status(values["claim_status"])
+            if "issue_type" in values:
+                values["issue_type"] = snap_issue_type(values["issue_type"])
+            if "object_part" in values:
+                values["object_part"] = snap_part(values["object_part"])
+            if "severity" in values:
+                values["severity"] = snap_severity(values["severity"])
+        return values
+
+
