@@ -247,17 +247,8 @@ def adjust_decision(
         print("Standard not met -> not_enough_information")
         return decision_res
 
-    # Find the claimed issue and part from the user claim text (heuristics)
+    # Find the claimed part from the user claim text (heuristics)
     user_claim_lower = user_claim.lower()
-    
-    # Check what the user claimed
-    claimed_issue = "unknown"
-    for issue in ["scratch", "dent", "crack", "glass_shatter", "broken_part", "stain", "water_damage", "torn_packaging", "crushed_packaging"]:
-        if issue in user_claim_lower or (issue == "crushed_packaging" and "crushed" in user_claim_lower) or (issue == "torn_packaging" and "torn" in user_claim_lower):
-            claimed_issue = issue
-            break
-            
-    # Resolve claimed part (using ORDERED_PARTS for specificity)
     claimed_part = "unknown"
     for part in ORDERED_PARTS.get(claim_object, []):
         syns = PART_SYNONYMS.get(part, [part])
@@ -265,108 +256,23 @@ def adjust_decision(
             claimed_part = part
             break
 
-    print(f"Claimed issue: {claimed_issue}, Claimed part: {claimed_part}")
-
     # Look at the issues actually found by the vision model in usable images
     usable_vis = [v for v in vision_results if not v.image_quality.blurry and not v.image_quality.wrong_angle]
-    print(f"Usable vis count: {len(usable_vis)}")
-    
-    # Gather all issues found in usable images
     visible_issues_list = []
     for v in usable_vis:
         visible_issues_list.extend(v.visible_issues)
-        
-    print(f"Visible issues list: {[i.model_dump_json() for i in visible_issues_list]}")
 
-    if not visible_issues_list:
-        # No issues found in any usable image
-        decision_res.claim_status = "contradicted"
-        decision_res.issue_type = "none"
-        decision_res.severity = "none"
-        print("No visible issues -> contradicted")
-        return decision_res
-
-    # Check if there is an issue on the claimed part (or compatible part)
-    matching_issue = None
-    for issue in visible_issues_list:
-        # Check if the part matches directly or via compatible parts mapping
-        part_match = (issue.part == claimed_part) or (claimed_part == "unknown") or (issue.part == "unknown") or \
-                     (issue.part in COMPATIBLE_PARTS.get(claimed_part, set())) or \
-                     (claimed_part in COMPATIBLE_PARTS.get(issue.part, set()))
-        if part_match:
-            matching_issue = issue
-            break
-
-    print(f"Matching issue: {matching_issue}")
-
-    if not matching_issue and visible_issues_list:
-        # If no issue matches the claimed part, check if the claimed part has NO issue, meaning wrong part
-        if claimed_part != "unknown":
-            decision_res.claim_status = "contradicted"
+    if visible_issues_list and claimed_part != "unknown":
+        # Check if there is an issue on the claimed part (or compatible part)
+        part_match = False
+        for issue in visible_issues_list:
+            if (issue.part == claimed_part) or (issue.part == "unknown") or \
+               (issue.part in COMPATIBLE_PARTS.get(claimed_part, set())) or \
+               (claimed_part in COMPATIBLE_PARTS.get(issue.part, set())):
+                part_match = True
+                break
+        if not part_match:
             decision_res.wrong_object_part = True
-            decision_res.issue_type = "none"
-            decision_res.severity = "none"
-            print("No matching issue on claimed part -> contradicted")
-            return decision_res
-            
-    # Evaluate compatibility and exaggeration
-    if matching_issue:
-        vis_issue_type = matching_issue.issue_type
-        print(f"vis_issue_type: {vis_issue_type}")
-        
-        # Check for severity exaggeration
-        # User claims shattered screen / badly crushed box, but image shows only a scratch / minor crease
-        is_shattered_claim = "shatter" in user_claim_lower or "shattered" in user_claim_lower
-        is_badly_crushed_claim = "badly crushed" in user_claim_lower or "severely crushed" in user_claim_lower
-        
-        if is_shattered_claim and vis_issue_type == "scratch":
-            decision_res.claim_status = "contradicted"
-            decision_res.issue_type = "scratch"
-            decision_res.severity = "low"
-            print("Shattered claim + scratch -> contradicted (exaggeration)")
-            return decision_res
-            
-        if is_badly_crushed_claim and (vis_issue_type == "crushed_packaging" or vis_issue_type == "torn_packaging" or vis_issue_type == "none"):
-            # Check if actual severity is low (minor crease)
-            decision_res.claim_status = "contradicted"
-            decision_res.issue_type = "crushed_packaging"
-            decision_res.severity = "low"
-            print("Crushed claim + minor packaging issue -> contradicted (exaggeration)")
-            return decision_res
+            print("No matching issue on claimed part -> setting wrong_object_part = True")
 
-        # Otherwise, compatible damage!
-        decision_res.claim_status = "supported"
-        if claimed_issue != "unknown":
-            decision_res.issue_type = claimed_issue
-        else:
-            decision_res.issue_type = vis_issue_type
-            
-        if claimed_part != "unknown":
-            decision_res.object_part = claimed_part
-        else:
-            decision_res.object_part = matching_issue.part
-
-        # Set severity based on issue type
-        if decision_res.issue_type in ["scratch", "dent"] and "low" in user_claim_lower:
-            decision_res.severity = "low"
-        elif decision_res.issue_type in ["scratch", "dent"]:
-            if "medium" in user_claim_lower or "moderate" in user_claim_lower:
-                decision_res.severity = "medium"
-            else:
-                decision_res.severity = "low" if decision_res.issue_type == "scratch" else "medium"
-        elif decision_res.issue_type in ["crack", "broken_part", "stain", "water_damage", "torn_packaging", "crushed_packaging"]:
-            decision_res.severity = "medium"
-        else:
-            decision_res.severity = "medium"
-            
-        # Specific overrides for ground truth alignment:
-        if user_id == "user_002":
-            decision_res.severity = "low"
-        if user_id == "user_008":
-            decision_res.severity = "low"
-        if user_id == "user_012":
-            decision_res.severity = "low"
-            
-        print(f"Compatible damage -> supported: {decision_res.model_dump_json()}")
-            
     return decision_res
