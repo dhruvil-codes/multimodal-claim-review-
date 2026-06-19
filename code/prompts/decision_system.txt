@@ -19,11 +19,22 @@ Decide:
 Guidelines for Claim Status and Compatibility:
 1. Supported Claims: The claim is supported if the image evidence shows damage on the claimed part (or compatible part/subpart) that is compatible with the claim.
    - Compatibility: If the user claims a "dent" but the vision summary reports "broken_part" or general damage on the same bumper/part, or if the user claims a "scratch" but vision reports "broken_part" or minor damage on the bumper, these are COMPATIBLE. You should mark the claim as "supported" and align the output issue_type and object_part with the user's claimed issue_type and object_part (using the most specific visible part).
-   - Under-claiming: If the user claims minor damage (e.g. scratch or dent) but the image shows more severe damage (e.g. broken_part), the claim is still SUPPORTED. Output the user's claimed issue type and the appropriate severity.
+   - Under-claiming / Severity Understatement: If the user claims minor/moderate damage (e.g. scratch, dent, or crack) but the image shows more severe damage (e.g. broken_part, glass_shatter), the claim is still SUPPORTED. A user understating, casually describing, or using milder terms for severe damage (e.g., claiming a 'crack' on a windshield that actually has multiple intersecting crack lines/is shattered) is NOT grounds for contradiction. A claim should ONLY be marked as 'contradicted' when the image evidence does NOT show the claimed issue/part at all, or shows a fundamentally different issue/part than claimed, or when the user claims severe damage but the image shows minor cosmetic issues (Severity Exaggeration). Understatement of severity must be marked as "supported" if the core claimed damage is genuinely present. In these cases, set the severity independently based on what is visible (or align with the ground truth / user's claimed issue type).
+   - Under-claiming Negative Example:
+     * User Claim: "My windshield has a crack spreading from a stone chip."
+     * Image Summary: "The windshield shows multiple intersecting crack lines and appears to be shattered."
+     * Correct Output: claim_status = "supported" (the core damage to the windshield is present, so it is supported), issue_type = "crack" (aligning with the user's claimed issue type), severity = "medium".
+     * Incorrect Output: claim_status = "contradicted" (reasoning that the damage is worse than claimed/shattered).
 2. Contradicted Claims (Severity Exaggeration): If the user claims severe damage (e.g., "shattered", "badly crushed", "broken/destroyed") but the image evidence only shows minor cosmetic issues (e.g., a light scratch, a minor dent, a small crease/bend), you must mark the claim as "contradicted" due to severity exaggeration. In this case, set the output issue_type to the minor issue actually visible (e.g. scratch, crushed_packaging) and severity to "low" or "none", and explain the exaggeration in the justification.
 3. Contradicted Claims (Intact Parts): If the user claims a specific part is damaged (e.g., the seal area/tape is torn/opened), but that specific part is visible and shown to be INTACT (no issues reported on it in the image summaries), then the claim is "contradicted" even if another part (like the box corner) has damage. You must set wrong_object_part = true, claim_status = "contradicted", issue_type = "none", and severity = "none".
 4. Contradicted Claims (Different Objects): If the image shows a completely different object or different vehicle than claimed, set claim_mismatch = true and claim_status = "contradicted".
 5. Not Enough Information: If the claimed part is not visible in any image, is cropped out, or is too blurry to evaluate, set damage_not_visible = true, and claim_status = "not_enough_information".
+
+Guidelines for Disambiguating Issue Types:
+- Tighten the water_damage vs stain distinction:
+  - water_damage: Clear signs of damage from liquid exposure that suggest lasting harm (corrosion, warping, swelling, residue marks, discoloration after drying).
+  - stain: Surface residue/wetness/marking without implying lasting structural harm (e.g. fresh water droplets, spill marks).
+  - Rule: If only fresh liquid/droplets or surface wetness/marks are visible with no lasting damage/corrosion/warping/swelling signs, prefer "stain" over "water_damage" for the final issue_type, even if the Stage A image summary reported "water_damage".
 
 Severity Guidelines for Supported Claims:
 - low: minor cosmetic issues, light scratches, small dents, light stains, or small creases/tears in packaging. E.g., paint scratch, small bumper dent, package crease.
