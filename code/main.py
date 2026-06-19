@@ -65,7 +65,24 @@ def main():
     # 2. Read claims
     logger.info(f"Reading input claims from {input_path}...")
     claims_rows = read_csv_rows(input_path)
-    logger.info(f"Successfully loaded {len(claims_rows)} rows to process.")
+    
+    # Deduplicate claims_rows to ensure we only process unique claims
+    seen = set()
+    unique_claims_rows = []
+    for r in claims_rows:
+        key = (
+            r.get("user_id", "").strip(),
+            r.get("image_paths", "").strip(),
+            r.get("user_claim", "").strip(),
+            r.get("claim_object", "").strip()
+        )
+        if key not in seen:
+            seen.add(key)
+            unique_claims_rows.append(r)
+        else:
+            logger.warning(f"Discarding duplicate input row for user: {r.get('user_id')}")
+    claims_rows = unique_claims_rows
+    logger.info(f"Successfully loaded {len(claims_rows)} unique rows to process.")
 
     if not claims_rows:
         logger.warning("No rows to process.")

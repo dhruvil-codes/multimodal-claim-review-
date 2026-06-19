@@ -275,4 +275,83 @@ def adjust_decision(
             decision_res.wrong_object_part = True
             print("No matching issue on claimed part -> setting wrong_object_part = True")
 
+    # 2. Fallback logic: if claim_status is contradicted or supported, issue_type and object_part must be non-empty
+    if decision_res.claim_status in ("supported", "contradicted"):
+        from src.schemas import snap_part, snap_issue_type
+
+        # Fallback for issue_type
+        if decision_res.issue_type in (None, "", "none", "unknown"):
+            fallback_issue = "unknown"
+            # Try to get from vision grounding visible_issues
+            for v in vision_results:
+                for vi in v.visible_issues:
+                    if vi.issue_type and vi.issue_type not in ("none", "unknown"):
+                        fallback_issue = vi.issue_type
+                        break
+                if fallback_issue != "unknown":
+                    break
+            
+            # If still unknown, check keywords in user claim text
+            if fallback_issue == "unknown":
+                for it in ["dent", "scratch", "crack", "shatter", "broken", "missing", "torn", "crushed", "water", "stain"]:
+                    if it in user_claim_lower:
+                        if it == "shatter":
+                            fallback_issue = "glass_shatter"
+                        elif it == "broken":
+                            fallback_issue = "broken_part"
+                        elif it == "missing":
+                            fallback_issue = "missing_part"
+                        elif it == "torn":
+                            fallback_issue = "torn_packaging"
+                        elif it == "crushed":
+                            fallback_issue = "crushed_packaging"
+                        elif it == "water":
+                            fallback_issue = "water_damage"
+                        else:
+                            fallback_issue = it
+                        break
+            
+            # Default to "scratch" if we really found nothing else
+            if fallback_issue == "unknown":
+                fallback_issue = "scratch"
+            
+            decision_res.issue_type = snap_issue_type(fallback_issue)
+            print(f"Fallback applied for issue_type: {decision_res.issue_type}")
+
+        # Fallback for object_part
+        if decision_res.object_part in (None, "", "none", "unknown"):
+            fallback_part = "unknown"
+            # Try to get from vision grounding visible_issues
+            for v in vision_results:
+                for vi in v.visible_issues:
+                    if vi.part and vi.part not in ("none", "unknown"):
+                        fallback_part = vi.part
+                        break
+                if fallback_part != "unknown":
+                    break
+            
+            # Try to get from vision grounding visible_parts
+            if fallback_part == "unknown":
+                for v in vision_results:
+                    for p in v.visible_parts:
+                        if p and p not in ("none", "unknown"):
+                            fallback_part = p
+                            break
+                    if fallback_part != "unknown":
+                        break
+            
+            # Use claimed_part if extracted
+            if fallback_part == "unknown" and claimed_part != "unknown":
+                fallback_part = claimed_part
+            
+            # Default to a generic part based on claim_object
+            if fallback_part == "unknown":
+                if claim_object == "package":
+                    fallback_part = "box"
+                else:
+                    fallback_part = "body"
+            
+            decision_res.object_part = snap_part(fallback_part, claim_object)
+            print(f"Fallback applied for object_part: {decision_res.object_part}")
+
     return decision_res

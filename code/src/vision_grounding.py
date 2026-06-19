@@ -52,9 +52,20 @@ def get_vision_grounding_prompt(claim_object: str) -> str:
     return system_instruction
 
 def encode_image_to_base64(image_path: Path) -> str:
-    """Encodes a local image file to base64 string."""
-    with open(image_path, "rb") as image_file:
-        return base64.b64encode(image_file.read()).decode("utf-8")
+    """Encodes a local image file to base64 string, converting to JPEG format in memory."""
+    from io import BytesIO
+    from PIL import Image
+    try:
+        with Image.open(image_path) as img:
+            if img.mode != "RGB":
+                img = img.convert("RGB")
+            buffered = BytesIO()
+            img.save(buffered, format="JPEG")
+            return base64.b64encode(buffered.getvalue()).decode("utf-8")
+    except Exception as e:
+        logger.error(f"Failed to convert image {image_path} to JPEG: {e}. Falling back to raw bytes.")
+        with open(image_path, "rb") as image_file:
+            return base64.b64encode(image_file.read()).decode("utf-8")
 
 @retry(
     reraise=True,

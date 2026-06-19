@@ -59,7 +59,7 @@ def main():
             sample_rows,
             history_loader,
             requirements_loader,
-            concurrency_limit=5
+            concurrency_limit=config.CONCURRENCY_SEMAPHORE_LIMIT
         )
     )
     latency_a = time.perf_counter() - start_time_a
@@ -87,7 +87,7 @@ def main():
             sample_rows,
             history_loader,
             requirements_loader,
-            concurrency_limit=5
+            concurrency_limit=config.CONCURRENCY_SEMAPHORE_LIMIT
         )
     )
     latency_b = time.perf_counter() - start_time_b
