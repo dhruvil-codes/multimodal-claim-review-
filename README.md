@@ -159,3 +159,5 @@ Before submitting, confirm:
 After submission, the AI Judge may ask about your approach, implementation decisions, model usage, evaluation strategy, and how you used AI while building the solution.
 
 Be prepared to explain your solution in detail.
+ 
+# multimodal-claim-review-
